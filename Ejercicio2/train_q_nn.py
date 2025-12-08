@@ -3,6 +3,7 @@ import pickle
 import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
+from sklearn.model_selection import train_test_split 
 
 # --- Cargar Q-table entrenada ---
 QTABLE_PATH = 'flappy_birds_q_table.pkl'  # Cambia el path si es necesario
@@ -14,22 +15,39 @@ with open(QTABLE_PATH, 'rb') as f:
 X = []  # Estados discretos
 y = []  # Q-values para cada acción
 for state, q_values in q_table.items():
+    if np.sum(np.abs(q_values)) == 0: continue
     X.append(state)
     y.append(q_values)
-X = np.array(X)
-y = np.array(y)
 
-n_features = X.shape[1]
-n_actions = y.shape[1]
+X = np.array(X, dtype=np.float32)
+y = np.array(y, dtype=np.float32)
+
+# --- Normalización ---
+# Inputs
+X[:,0] /= 19.0
+X[:,1] /= 3.0
+X[:,2] /= 9.0
+
+# Targets 
+y_mean = y.mean(axis=0)
+y_std = y.std(axis=0)
+y_std[y_std == 0] = 1.0 
+y = (y - y_mean) / y_std
+
+# --- División ---
+X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.2, random_state=42)
+
+print(f"Entrenamiento: ", {len(X_train)})
+print("Validación: ", {len(X_val)})
 
 # --- Definir la red neuronal ---
 model = keras.Sequential([
-    layers.Input(shape=(n_features,)),
+    layers.Input(shape=(X.shape[1],)),
     layers.Dense(64, activation='relu'),
     layers.Dropout(0.2),
     layers.Dense(64, activation='relu'),
     layers.Dropout(0.2),
-    layers.Dense(n_actions, activation='linear')  # salida: Q-values
+    layers.Dense(y.shape[1], activation='linear')  # salida: Q-values
 ])
 
 model.compile(
@@ -44,10 +62,10 @@ model.summary()
 # COMPLETAR: Ajustar hiperparámetros según sea necesario
 # model.fit(X, y, ... demas opciones de entrenamiento ...)
 history = model.fit(
-    X, y,
+    X_train, y_train,
     epochs=200,
     batch_size=32,
-    validation_split=0.2,
+    validation_data=(X_val, y_val),
     callbacks=[
         keras.callbacks.EarlyStopping(
             monitor="val_loss",

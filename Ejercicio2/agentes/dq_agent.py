@@ -7,7 +7,6 @@ import random
 class QAgent(Agent):
     """
     Agente de Q-Learning.
-    Implementa discretización del estado y política epsilon-greedy.
     """
     def __init__(self, actions, game=None, learning_rate=0.1, discount_factor=0.99,
                  epsilon=0.0, epsilon_decay=0.995, min_epsilon=0.01,
@@ -54,16 +53,12 @@ class QAgent(Agent):
         rel_y_bin = int((diff_y + 200) / 400 * self.num_bins['relative_pos_y'])
         rel_y_bin = int(np.clip(rel_y_bin, 0, self.num_bins['relative_pos_y'] - 1))
 
-        # Velocidad del jugador (signo)
+        # Velocidad (Simplificada en 4 estados)
         vel = state['player_vel']
-        if vel < -8: 
-            vel_bin = 0   # Subiendo fuerte (acaba de saltar)
-        elif vel < 0:
-            vel_bin = 1   # Subiendo suave / flotando
-        elif vel < 8:
-            vel_bin = 2   # Cayendo normal
-        else:
-            vel_bin = 3   # Cayendo en picada
+        if vel < -8: vel_bin = 0   # Subiendo rápido
+        elif vel < 0: vel_bin = 1  # Subiendo lento/flotando
+        elif vel < 8: vel_bin = 2  # Cayendo normal
+        else: vel_bin = 3          # Cayendo fuerte
 
         # Distancia horizontal al siguiente tubo
         dist_x = state['next_pipe_dist_to_player']
@@ -84,8 +79,8 @@ class QAgent(Agent):
             return random.choice(self.actions)
 
         # Explotación
-        q_values = self.q_table[discrete_state]
-        return self.actions[np.argmax(q_values)]
+        # Elegimos la acción con mayor valor Q para este estado
+        return self.actions[np.argmax(self.q_table[discrete_state])]
 
     def update(self, state, action, reward, next_state, done):
         discrete_state = self.discretize_state(state)
@@ -100,7 +95,10 @@ class QAgent(Agent):
 
         current_q = self.q_table[discrete_state][action_idx]
         max_future_q = 0 if done else np.max(self.q_table[discrete_next_state])
-
+        
+        if not done:
+            max_future_q = np.max(self.q_table[discrete_next_state])
+        
         new_q = current_q + self.lr * (reward + self.gamma * max_future_q - current_q)
         self.q_table[discrete_state][action_idx] = new_q
 
